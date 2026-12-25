@@ -3,10 +3,34 @@ from pwdlib import PasswordHash
 import sqlite3
 from database import get_db, init_db, to_task
 from schemas import TaskCreate, UserCreate
+import os
+from datetime import datetime, timedelta, timezone
+
+import jwt
 
 app = FastAPI()
 init_db()
 
+SECRET_KEY = os.environ["SECRET_KEY"]
+
+
+@app.post("/login")
+def login(user: UserCreate):
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM users WHERE username = ?", (user.username,)
+    ).fetchone()
+    db.close()
+
+    if row is None or not password_hash.verify(user.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Wrong username or password")
+
+    payload = {
+        "sub": str(row["id"]),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+    }
+    token = jwt.encode(payload, SECRET_KEY, algorithm="HS256")
+    return {"access_token": token, "token_type": "bearer"}
 
 @app.get("/tasks")
 def get_tasks():
