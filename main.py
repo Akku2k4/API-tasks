@@ -79,3 +79,6 @@ def signup(user: UserCreate):
     finally:
         db.close()
     return {"id": cursor.lastrowid, "username": user.username}    
+@app.get("/health")
+def health():
+    return {"message":"Hi Nigga"}
