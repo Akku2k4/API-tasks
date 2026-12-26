@@ -5,6 +5,9 @@ from database import get_db, init_db, to_task
 from schemas import TaskCreate, UserCreate
 import os
 from datetime import datetime, timedelta, timezone
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
 
 import jwt
 
@@ -12,7 +15,22 @@ app = FastAPI()
 init_db()
 
 SECRET_KEY = os.environ["SECRET_KEY"]
+security = HTTPBearer()
 
+
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        payload = jwt.decode(
+            credentials.credentials, SECRET_KEY, algorithms=["HS256"]
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return int(payload["sub"])
+
+
+@app.get("/me")
+def me(user_id: int = Depends(get_current_user)):
+    return {"user_id": user_id}
 
 @app.post("/login")
 def login(user: UserCreate):
