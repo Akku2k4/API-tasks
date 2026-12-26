@@ -1,6 +1,7 @@
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from dotenv import load_dotenv
 
 import jwt
 from fastapi import Depends, FastAPI, HTTPException
@@ -12,7 +13,7 @@ from schemas import TaskCreate, UserCreate
 
 app = FastAPI()
 init_db()
-
+load_dotenv()
 SECRET_KEY = os.environ["SECRET_KEY"]
 security = HTTPBearer()
 password_hash = PasswordHash.recommended()
