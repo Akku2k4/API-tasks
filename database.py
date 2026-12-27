@@ -1,32 +1,35 @@
-import sqlite3
+import os
+
+import psycopg
+from dotenv import load_dotenv
+from psycopg.rows import dict_row
+
+load_dotenv()
 
 
 def get_db():
-    db = sqlite3.connect("tasks.db")
-    db.row_factory = sqlite3.Row
-    return db
+    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row)
 
 
 def init_db():
     db = get_db()
     db.execute("""
-        CREATE TABLE IF NOT EXISTS tasks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            done INTEGER NOT NULL DEFAULT 0,
-            user_id INTEGER NOT NULL
-        )
-    """)
-    db.execute("""
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             username TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            done BOOLEAN NOT NULL DEFAULT FALSE,
+            user_id INTEGER NOT NULL REFERENCES users(id)
+        )
+    """)
     db.commit()
     db.close()
-
 
 def to_task(row):
     return {"id": row["id"], "title": row["title"], "done": bool(row["done"])}

@@ -1,9 +1,9 @@
 import os
-import sqlite3
 from datetime import datetime, timedelta, timezone
-from dotenv import load_dotenv
 
 import jwt
+import psycopg
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
@@ -11,9 +11,10 @@ from pwdlib import PasswordHash
 from database import get_db, init_db, to_task
 from schemas import TaskCreate, UserCreate
 
+load_dotenv()
+
 app = FastAPI()
 init_db()
-load_dotenv()
 SECRET_KEY = os.environ["SECRET_KEY"]
 security = HTTPBearer()
 password_hash = PasswordHash.recommended()
@@ -42,22 +43,23 @@ def signup(user: UserCreate):
     db = get_db()
     try:
         cursor = db.execute(
-            "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+            "INSERT INTO users (username, password_hash) VALUES (%s, %s) RETURNING id",
             (user.username, hashed),
         )
+        new_id = cursor.fetchone()["id"]
         db.commit()
-    except sqlite3.IntegrityError:
+    except psycopg.IntegrityError:
         raise HTTPException(status_code=409, detail="Username already taken")
     finally:
         db.close()
-    return {"id": cursor.lastrowid, "username": user.username}
+    return {"id": new_id, "username": user.username}
 
 
 @app.post("/login")
 def login(user: UserCreate):
     db = get_db()
     row = db.execute(
-        "SELECT * FROM users WHERE username = ?", (user.username,)
+        "SELECT * FROM users WHERE username = %s", (user.username,)
     ).fetchone()
     db.close()
     if row is None or not password_hash.verify(user.password, row["password_hash"]):
@@ -79,7 +81,7 @@ def me(user_id: int = Depends(get_current_user)):
 @app.get("/tasks")
 def get_tasks(user_id: int = Depends(get_current_user)):
     db = get_db()
-    rows = db.execute("SELECT * FROM tasks WHERE user_id = ?", (user_id,)).fetchall()
+    rows = db.execute("SELECT * FROM tasks WHERE user_id = %s", (user_id,)).fetchall()
     db.close()
     return [to_task(row) for row in rows]
 
@@ -88,7 +90,7 @@ def get_tasks(user_id: int = Depends(get_current_user)):
 def get_task(task_id: int, user_id: int = Depends(get_current_user)):
     db = get_db()
     row = db.execute(
-        "SELECT * FROM tasks WHERE id = ? AND user_id = ?", (task_id, user_id)
+        "SELECT * FROM tasks WHERE id = %s AND user_id = %s", (task_id, user_id)
     ).fetchone()
     db.close()
     if row is None:
@@ -100,12 +102,13 @@ def get_task(task_id: int, user_id: int = Depends(get_current_user)):
 def create_task(task: TaskCreate, user_id: int = Depends(get_current_user)):
     db = get_db()
     cursor = db.execute(
-        "INSERT INTO tasks (title, done, user_id) VALUES (?, ?, ?)",
+        "INSERT INTO tasks (title, done, user_id) VALUES (%s, %s, %s) RETURNING id",
         (task.title, task.done, user_id),
     )
+    new_id = cursor.fetchone()["id"]
     db.commit()
     db.close()
-    return {"id": cursor.lastrowid, "title": task.title, "done": task.done}
+    return {"id": new_id, "title": task.title, "done": task.done}
 
 
 @app.put("/tasks/{task_id}")
@@ -114,7 +117,7 @@ def update_task(
 ):
     db = get_db()
     cursor = db.execute(
-        "UPDATE tasks SET title = ?, done = ? WHERE id = ? AND user_id = ?",
+        "UPDATE tasks SET title = %s, done = %s WHERE id = %s AND user_id = %s",
         (task.title, task.done, task_id, user_id),
     )
     db.commit()
@@ -128,7 +131,7 @@ def update_task(
 def delete_task(task_id: int, user_id: int = Depends(get_current_user)):
     db = get_db()
     cursor = db.execute(
-        "DELETE FROM tasks WHERE id = ? AND user_id = ?", (task_id, user_id)
+        "DELETE FROM tasks WHERE id = %s AND user_id = %s", (task_id, user_id)
     )
     db.commit()
     db.close()
